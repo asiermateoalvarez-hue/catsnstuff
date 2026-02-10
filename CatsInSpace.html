@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reactor Centrifuge - Ultimate Detonation</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --hue: 0deg;           
+            --expansion: 0px;      
+            --ring-gap: 0px;       
+            --core-scale: 1;       
+            --glow-intensity: 1;   
+            --font-main: 'Rajdhani', sans-serif;
+            --ui-color: #0ff;
+            --bg-color: #050505;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            font-family: var(--font-main);
+            perspective: 1000px;
+            cursor: crosshair;
+            user-select: none;
+            color: white;
+            margin: 0;
+        }
+        
+        /* SCREEN SHAKE ANIMATION */
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+        body.shaking {
+            animation: shake 0.5s; 
+            animation-iteration-count: 1;
+        }
+
+        .coolant-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, rgba(200, 255, 255, 0.15) 0%, transparent 80%);
+            opacity: 0; pointer-events: none; z-index: 50;
+            transition: opacity 0.5s ease-in-out; mix-blend-mode: screen;
+            box-shadow: inset 0 0 100px rgba(0, 255, 255, 0.2);
+        }
+        body.cooling .coolant-overlay { opacity: 1; }
+
+        /* EXPLOSION FLASH */
+        .flash-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: white; opacity: 0; pointer-events: none; z-index: 999;
+            transition: opacity 0.1s ease-out; mix-blend-mode: overlay;
+        }
+
+        /* SHOCKWAVE RING */
+        .shockwave {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 10px; height: 10px;
+            border-radius: 50%;
+            border: 50px solid rgba(255, 200, 200, 0.8);
+            box-shadow: 0 0 50px rgba(255, 100, 50, 0.5);
+            opacity: 1; pointer-events: none; z-index: 140;
+            animation: expandShockwave 0.6s ease-out forwards;
+        }
+
+        @keyframes expandShockwave {
+            0% { width: 10px; height: 10px; opacity: 1; border-width: 50px; }
+            100% { width: 2000px; height: 2000px; opacity: 0; border-width: 0px; }
+        }
+
+        /* DEBRIS PARTICLES */
+        .debris {
+            position: absolute; top: 50%; left: 50%;
+            border-radius: 50%; pointer-events: none; z-index: 150;
+            box-shadow: 0 0 10px currentColor;
+        }
+
+        /* UI */
+        .status-panel {
+            position: absolute; top: 40px; right: 40px;
+            text-align: right; border-right: 2px solid rgba(0, 255, 255, 0.3);
+            padding-right: 20px; z-index: 100; pointer-events: none;
+        }
+        .status-text {
+            font-size: 24px; font-weight: 700; letter-spacing: 3px;
+            text-transform: uppercase; transition: color 0.1s;
+        }
+        .sub-status { font-size: 14px; color: rgba(255,255,255,0.4); letter-spacing: 1px; margin-bottom: 5px; }
+        .data-stream { font-family: monospace; color: var(--ui-color); font-size: 16px; margin-top: 5px; opacity: 0.8; }
+
+        /* Controls */
+        .hud-container {
+            position: absolute; bottom: 40px; left: 40px;
+            display: flex; flex-direction: column; gap: 10px;
+            pointer-events: none; z-index: 100;
+        }
+        .hud-panel {
+            border-left: 2px solid rgba(0, 255, 255, 0.3);
+            background: linear-gradient(90deg, rgba(0, 255, 255, 0.05) 0%, transparent 100%);
+            padding: 10px 20px; backdrop-filter: blur(2px);
+        }
+        .hud-controls p {
+            font-size: 14px; font-weight: 600; letter-spacing: 1px; margin-bottom: 4px; 
+            text-shadow: 0 0 5px rgba(0,0,0,0.5); opacity: 0.9;
+            display: flex; justify-content: space-between; width: 200px;
+        }
+        .key {
+            color: var(--ui-color); border: 1px solid rgba(0, 255, 255, 0.3);
+            padding: 1px 6px; border-radius: 2px; margin-right: 8px;
+            font-size: 11px; display: inline-block; min-width: 20px; text-align: center;
+        }
+
+        /* COOLDOWN BAR */
+        .cooldown-container {
+            width: 100%; height: 4px; background: rgba(255,255,255,0.1);
+            margin-top: 2px; border-radius: 2px; overflow: hidden;
+            display: none; /* Hidden unless cooling down */
+        }
+        .cooldown-fill {
+            width: 0%; height: 100%; background: #ff0000;
+            transition: width 0.1s linear;
+        }
+        .hud-controls p.recharging { color: #555; }
+        .hud-controls p.recharging .key { border-color: #555; color: #555; }
+
+        /* GRAVITY BOUNDARY */
+        .gravity-boundary {
+            position: absolute; top: 50%; left: 50%;
+            width: 500px; height: 500px; 
+            transform: translate(-50%, -50%);
+            border: 1px dashed rgba(255, 255, 255, 0.1);
+            border-radius: 50%; pointer-events: none; z-index: -1;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .gravity-boundary.expanded {
+            width: 1500px; height: 1500px;
+            border-color: rgba(255, 0, 0, 0.3);
+            border-style: solid;
+            background: radial-gradient(circle, rgba(255,0,0,0.1) 0%, transparent 70%);
+        }
+        body.cooling .gravity-boundary { opacity: 0.2; border-style: dotted; border-color: #0ff; }
+
+        /* SPACE */
+        .space {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-image: 
+                radial-gradient(white, rgba(255,255,255,.2) 2px, transparent 3px),
+                radial-gradient(white, rgba(255,255,255,.1) 1px, transparent 2px);
+            background-size: 550px 550px, 350px 350px;
+            animation: moveStars 60s linear infinite; z-index: -2;
+            filter: hue-rotate(var(--hue)); 
+        }
+
+        /* REACTOR */
+        .reactor-container {
+            width: 300px; height: 300px; position: relative;
+            transform-style: preserve-3d; transition: transform 0.1s ease-out;
+            filter: hue-rotate(var(--hue)); 
+        }
+        
+        .particle-container {
+            position: absolute; width: 100%; height: 100%;
+            transform-style: preserve-3d; pointer-events: none;
+        }
+        .particle {
+            position: absolute; top: 50%; left: 50%;
+            width: 4px; height: 4px; background: #fff;
+            border-radius: 50%; box-shadow: 0 0 10px #fff; opacity: 0;
+        }
+        .core {
+            position: absolute; top: 50%; left: 50%;
+            width: 60px; height: 60px;
+            background: radial-gradient(circle, #fff, var(--ui-color));
+            border-radius: 50%;
+            box-shadow: 
+                0 0 calc(30px * var(--glow-intensity)) var(--ui-color), 
+                0 0 calc(60px * var(--glow-intensity)) var(--ui-color), 
+                0 0 calc(100px * var(--glow-intensity)) #00f;
+            transform: translate(-50%, -50%) scale(var(--core-scale));
+            transition: transform 0.2s, box-shadow 0.2s, filter 0.5s, opacity 0.5s; z-index: 10;
+        }
+        /* When recharging, core is dark and small */
+        .core.recharging { opacity: 0.3; transform: translate(-50%, -50%) scale(0.5); filter: grayscale(1); box-shadow: none; }
+
+        .ring-wrapper { position: absolute; top: 50%; left: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+        .ring {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%) translateZ(var(--ring-gap));
+            border-radius: 50%; border: 2px solid transparent; transform-style: preserve-3d;
+            transition: transform 0.8s, width 0.2s, height 0.2s; 
+        }
+        .ring-1 {
+            width: calc(200px + var(--expansion)); height: calc(200px + var(--expansion));
+            border-top: 4px solid var(--ui-color); border-bottom: 4px solid var(--ui-color);
+            color: var(--ui-color); box-shadow: 0 0 calc(15px * var(--glow-intensity)) rgba(0, 255, 255, 0.2);
+        }
+        .ring-2 {
+            width: calc(240px + var(--expansion) * 1.5); height: calc(240px + var(--expansion) * 1.5);
+            border-left: 4px solid #f0f; border-right: 4px solid #f0f; color: #f0f;
+            box-shadow: 0 0 calc(15px * var(--glow-intensity)) rgba(255, 0, 255, 0.2);
+        }
+        .ring-3 {
+            width: calc(280px + var(--expansion) * 2); height: calc(280px + var(--expansion) * 2);
+            border-top: 2px solid #ff0; border-left: 2px solid #ff0; color: #ff0;
+            box-shadow: 0 0 calc(15px * var(--glow-intensity)) rgba(255, 255, 0, 0.2);
+        }
+
+        /* CAT */
+        .space-kitty {
+            position: absolute; top: 0; left: 0; width: 100px; height: 100px;
+            cursor: grab; z-index: 200; filter: drop-shadow(0 0 15px rgba(255,255,255,0.6));
+            user-select: none; will-change: transform;
+        }
+        .space-kitty:active { cursor: grabbing; }
+        .space-kitty img { width: 100%; height: auto; pointer-events: none; transition: transform 0.1s; -webkit-user-drag: none; }
+        .meow-bubble {
+            position: absolute; top: -20px; left: 50%; transform: translateX(-50%);
+            background: white; color: black; padding: 4px 10px; border-radius: 12px;
+            font-size: 14px; font-weight: bold; opacity: 0; pointer-events: none; transition: opacity 0.3s;
+        }
+        .space-kitty.active .meow-bubble { opacity: 1; }
+
+        /* MODES */
+        body.cat-mode { --ui-color: #ff00ff; }
+        body.cat-mode .ring-1, body.cat-mode .key { border-color: #ff00ff !important; color: #ff00ff !important; }
+        body.cat-mode .status-text { color: #ff00ff; }
+        body.glitch .core { background: radial-gradient(circle, #fff, #f00); }
+        
+        @keyframes moveStars { to { background-position: 550px 550px, 590px 610px; } }
+        @keyframes floatParticle {
+            0% { transform: translate(-50%, -50%) translateZ(0) scale(0); opacity: 0; }
+            50% { opacity: 1; }
+            100% { transform: translate(-50%, -50%) translateZ(200px) scale(1); opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+    <div class="coolant-overlay"></div>
+    <div class="flash-overlay" id="flash"></div>
+    <div class="space"></div>
+    <div class="gravity-boundary" id="gravity-boundary"></div>
+
+    <div class="space-kitty" id="kitty">
+        <img id="kitty-img" src="https://static.vecteezy.com/system/resources/thumbnails/026/518/205/small/cute-black-cat-astronaut-in-space-png.png" alt="Astronaut Cat">
+        <div class="meow-bubble">MEOW</div>
+    </div>
+
+    <div class="status-panel">
+        <div class="status-text" id="status-text">NORMAL</div>
+        <div class="sub-status" id="sub-status">SYSTEM STABLE</div>
+        <div class="data-stream">RPM: <span id="rpm">3000</span></div>
+        <div class="data-stream">TEMP: <span id="temp">320</span> K</div>
+    </div>
+
+    <div class="reactor-container" id="reactor">
+        <div class="particle-container" id="particles"></div>
+        <div class="core" id="core"></div>
+        <div class="ring-wrapper" id="wrap-1"><div class="ring ring-1"></div></div>
+        <div class="ring-wrapper" id="wrap-2"><div class="ring ring-2"></div></div>
+        <div class="ring-wrapper" id="wrap-3"><div class="ring ring-3"></div></div>
+    </div>
+
+    <div class="hud-container">
+        <div class="hud-panel">
+            <div class="hud-title">Gravitational Centrifuge v5.8</div>
+            <div class="hud-controls">
+                <p><span class="key">HOLD</span> EXPAND GRAVITY</p>
+                <p><span class="key">DRAG</span> THROW CAT</p>
+                <p><span class="key">W/S</span> ZOOM</p>
+                <div id="explode-control">
+                    <p><span class="key">O</span> DETONATE CORE</p>
+                    <div class="cooldown-container" id="cooldown-bar-container">
+                        <div class="cooldown-fill" id="cooldown-fill"></div>
+                    </div>
+                </div>
+                <p><span class="key">C</span> FREEZE (GRAVITY OFF)</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const root = document.documentElement;
+        const body = document.body;
+        const reactor = document.getElementById('reactor');
+        const core = document.getElementById('core');
+        const particleContainer = document.getElementById('particles');
+        const statusText = document.getElementById('status-text');
+        const subStatus = document.getElementById('sub-status');
+        const rpmDisplay = document.getElementById('rpm');
+        const kitty = document.getElementById('kitty');
+        const kittyImg = document.getElementById('kitty-img');
+        const gravityBoundary = document.getElementById('gravity-boundary');
+        const flashOverlay = document.getElementById('flash');
+        
+        // Cooldown UI
+        const explodeControl = document.getElementById('explode-control');
+        const cooldownContainer = document.getElementById('cooldown-bar-container');
+        const cooldownFill = document.getElementById('cooldown-fill');
+
+        // State Flags
+        let isOverloaded = false;
+        let isGlitch = false;
+        let isCooling = false; 
+        let rotX = 0; let rotY = 0; let zoomZ = 0;
+
+        // Explosion State
+        const EXPLOSION_COOLDOWN_MS = 5000;
+        let lastExplosionTime = 0;
+
+        // --- DRAG PHYSICS VARIABLES ---
+        let isDragging = false;
+        let dragOffsetX = 0;
+        let dragOffsetY = 0;
+
+        // --- CAT PHYSICS ENGINE v5.8 ---
+        const catSize = 100;
+        let catX = Math.random() * (window.innerWidth - catSize);
+        let catY = Math.random() * (window.innerHeight - catSize);
+        let catVx = (Math.random() - 0.5) * 5; 
+        let catVy = (Math.random() - 0.5) * 5;
+        let catRot = 0;
+        let catRotSpeed = 0.5;
+
+        // Orbit Logic
+        let isOrbiting = false;
+        let orbitRadius = 0;
+        let orbitAngle = 0;
+        let orbitSpeed = 0;
+        let captureCooldown = 0; 
+        const BRAKING_THRESHOLD = 30; 
+
+        // Physics Constants
+        const GRAVITY_RANGE_NORMAL = 250;
+        const GRAVITY_RANGE_CRITICAL = 750;
+        const CAPTURE_RADIUS = 140;   
+        const GRAVITY_STRENGTH_NORMAL = 0.25;
+        const GRAVITY_STRENGTH_CRITICAL = 0.50;
+        
+        const RELEASE_SPEED_THRESHOLD = 0.45; 
+        const DRAG_NORMAL = 0.99; 
+        const DRAG_ESCAPE = 0.999;
+        const DRAG_BRAKING = 0.92;
+
+        function updateCatPhysics() {
+            if (isDragging) {
+                catRotSpeed = (catVx * 2);
+                catRot += catRotSpeed;
+                statusText.innerText = "MANUAL OVR";
+                statusText.style.color = "#00ffff";
+                subStatus.innerText = "EXTERNAL FORCE";
+                kitty.style.transform = `translate3d(${catX}px, ${catY}px, 0)`;
+                kittyImg.style.transform = `rotate(${catRot}deg) scale(1.1)`;
+                requestAnimationFrame(updateCatPhysics);
+                return;
+            }
+
+            const centerX = window.innerWidth / 2;
+            const centerY = window.innerHeight / 2;
+            const cx = catX + catSize/2;
+            const cy = catY + catSize/2;
+            const dx = centerX - cx;
+            const dy = centerY - cy;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+
+            // ORBITING
+            if (isOrbiting) {
+                orbitAngle += orbitSpeed;
+                if(!isCooling) orbitSpeed += 0.005; 
+                
+                if (orbitRadius > 60) orbitRadius -= 0.3; 
+
+                catX = (centerX - catSize/2) - Math.cos(orbitAngle) * orbitRadius;
+                catY = (centerY - catSize/2) - Math.sin(orbitAngle) * orbitRadius;
+                catRot = (orbitAngle * 180 / Math.PI) - 90;
+
+                statusText.innerText = isCooling ? "FROZEN" : "CAPTURED";
+                statusText.style.color = isCooling ? "#00ffff" : "#ffff00";
+                rpmDisplay.innerText = Math.floor(orbitSpeed * 10000);
+                subStatus.innerText = isCooling ? "ORBIT STABLE" : "ACCELERATING";
+
+                if (orbitSpeed > RELEASE_SPEED_THRESHOLD && Math.random() < 0.05 && !isCooling) {
+                    isOrbiting = false;
+                    captureCooldown = 120; 
+                    const launchMultiplier = 90; 
+                    catVx = Math.sin(orbitAngle) * launchMultiplier;
+                    catVy = -Math.cos(orbitAngle) * launchMultiplier;
+                    catRotSpeed = 20; 
+                    statusText.innerText = "LAUNCH";
+                    statusText.style.color = "#00ff00";
+                }
+            } 
+            // DRIFTING
+            else {
+                if (captureCooldown > 0) {
+                    captureCooldown--;
+                    catVx *= DRAG_ESCAPE; catVy *= DRAG_ESCAPE;
+                    subStatus.innerText = "ESCAPE VELOCITY";
+                } else {
+                    let currentGravityRange = GRAVITY_RANGE_NORMAL;
+                    let currentGravityStrength = GRAVITY_STRENGTH_NORMAL;
+
+                    if (isOverloaded && !isCooling) {
+                        currentGravityRange = GRAVITY_RANGE_CRITICAL;
+                        currentGravityStrength = GRAVITY_STRENGTH_CRITICAL;
+                    }
+
+                    // Recharging Core has no gravity
+                    const isRecharging = (Date.now() - lastExplosionTime < EXPLOSION_COOLDOWN_MS);
+
+                    if (isCooling || isRecharging) {
+                         // Zero Gravity
+                    } 
+                    else if (dist < currentGravityRange) {
+                        if(!isOverloaded && !isGlitch) { 
+                            subStatus.innerText = "GRAVITY WELL";
+                            statusText.innerText = "PULLING"; statusText.style.color = "#ff5555"; 
+                        } else if (isOverloaded) {
+                             subStatus.innerText = "MAX GRAVITY";
+                        }
+                        
+                        if (dist > 10) { 
+                            catVx += (dx/dist) * currentGravityStrength;
+                            catVy += (dy/dist) * currentGravityStrength;
+                        }
+                    } else {
+                        subStatus.innerText = "DEEP SPACE";
+                        if(!isOverloaded && !isGlitch) { statusText.innerText = "DRIFTING"; statusText.style.color = "white"; }
+                    }
+
+                    catVx *= DRAG_NORMAL; 
+                    catVy *= DRAG_NORMAL;
+
+                    if (dist < CAPTURE_RADIUS && !isCooling && !isRecharging) {
+                        isOrbiting = true;
+                        orbitRadius = dist;
+                        orbitAngle = Math.atan2(dy, dx);
+                        orbitSpeed = 0.05;
+                        catVx = 0; catVy = 0;
+                    }
+                }
+
+                catX += catVx;
+                catY += catVy;
+                catRot += catRotSpeed;
+                catRotSpeed *= 0.98;
+
+                const maxX = window.innerWidth - catSize;
+                const maxY = window.innerHeight - catSize;
+                if (catX <= 0 || catX >= maxX) { catVx = -catVx * 0.8; catX = Math.max(0, Math.min(catX, maxX)); }
+                if (catY <= 0 || catY >= maxY) { catVy = -catVy * 0.8; catY = Math.max(0, Math.min(catY, maxY)); }
+            }
+
+            kitty.style.transform = `translate3d(${catX}px, ${catY}px, 0)`;
+            kittyImg.style.transform = `rotate(${catRot}deg) scale(${isOrbiting ? 0.9 : 1.0})`;
+
+            requestAnimationFrame(updateCatPhysics);
+        }
+
+        requestAnimationFrame(updateCatPhysics);
+
+        // --- EXPLOSION LOGIC v2 ---
+        function triggerExplosion() {
+            const now = Date.now();
+            if (now - lastExplosionTime < EXPLOSION_COOLDOWN_MS) return; // COOLDOWN ACTIVE
+
+            lastExplosionTime = now;
+            handleCooldownUI();
+
+            // 1. Screenshake
+            body.classList.remove('shaking');
+            void body.offsetWidth; // trigger reflow
+            body.classList.add('shaking');
+
+            // 2. Visual Flash
+            flashOverlay.style.opacity = 0.8;
+            setTimeout(() => { flashOverlay.style.opacity = 0; }, 200);
+
+            // 3. Expanding Shockwave
+            const shockwave = document.createElement('div');
+            shockwave.classList.add('shockwave');
+            body.appendChild(shockwave);
+            setTimeout(() => shockwave.remove(), 1000);
+
+            // 4. Core State
+            core.classList.add('recharging'); // Core goes dark
+
+            // 5. Physics Impulse
+            const centerX = window.innerWidth / 2;
+            const centerY = window.innerHeight / 2;
+            const cx = catX + catSize/2;
+            const cy = catY + catSize/2;
+            let dx = cx - centerX;
+            let dy = cy - centerY;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            
+            if(dist === 0) { dx = 1; dy = 0; dist = 1; }
+            const force = 90; // Massive force
+            
+            isOrbiting = false;
+            captureCooldown = 150; 
+            
+            catVx = (dx/dist) * force;
+            catVy = (dy/dist) * force;
+            catRotSpeed = (Math.random() - 0.5) * 80;
+
+            statusText.innerText = "DETONATION";
+            statusText.style.color = "#ff0000";
+            subStatus.innerText = "CORE DISCHARGED";
+
+            // 6. Advanced Debris System
+            const debrisCount = 100;
+            for(let i=0; i<debrisCount; i++) {
+                const d = document.createElement('div');
+                d.classList.add('debris');
+                
+                // Varied Sizes
+                const size = 2 + Math.random() * 8;
+                d.style.width = `${size}px`;
+                d.style.height = `${size}px`;
+
+                // Color Gradient based on "Heat"
+                const rand = Math.random();
+                if(rand > 0.8) d.style.backgroundColor = '#fff'; // White hot
+                else if (rand > 0.5) d.style.backgroundColor = '#ffaa00'; // Yellow
+                else if (rand > 0.2) d.style.backgroundColor = '#ff4400'; // Orange
+                else d.style.backgroundColor = '#555'; // Smoke
+
+                document.body.appendChild(d);
+
+                // Physics per particle
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 100 + Math.random() * 1000;
+                const tx = Math.cos(angle) * speed;
+                const ty = Math.sin(angle) * speed;
+                
+                d.style.transition = `transform ${0.5 + Math.random()}s cubic-bezier(0.1, 1, 0.1, 1), opacity 1s`;
+                
+                // Animate
+                requestAnimationFrame(() => {
+                    d.style.transform = `translate(${tx}px, ${ty}px) scale(0)`;
+                    d.style.opacity = 0;
+                });
+
+                setTimeout(() => { d.remove(); }, 1500);
+            }
+        }
+
+        function handleCooldownUI() {
+            cooldownContainer.style.display = 'block';
+            explodeControl.querySelector('p').classList.add('recharging');
+            
+            let startTime = Date.now();
+            
+            function updateBar() {
+                const elapsed = Date.now() - startTime;
+                const progress = Math.min(elapsed / EXPLOSION_COOLDOWN_MS, 1);
+                
+                cooldownFill.style.width = `${progress * 100}%`;
+
+                if (progress < 1) {
+                    requestAnimationFrame(updateBar);
+                    statusText.innerText = "CHARGING";
+                    statusText.style.color = "#ffaa00";
+                    subStatus.innerText = "ENERGY RESTORING";
+                } else {
+                    // Finished
+                    cooldownContainer.style.display = 'none';
+                    explodeControl.querySelector('p').classList.remove('recharging');
+                    core.classList.remove('recharging'); // Core lights up
+                    statusText.innerText = "READY";
+                    statusText.style.color = "#00ff00";
+                    setTimeout(() => { 
+                         if(!isGlitch && !isOrbiting) {
+                            statusText.innerText = "NORMAL"; 
+                            statusText.style.color = "white"; 
+                            subStatus.innerText = "SYSTEM STABLE";
+                         }
+                    }, 1000);
+                }
+            }
+            requestAnimationFrame(updateBar);
+        }
+
+        // --- DRAG HANDLERS ---
+        kitty.addEventListener('mousedown', (e) => {
+            e.preventDefault(); 
+            isDragging = true;
+            isOrbiting = false; 
+            captureCooldown = 30; 
+            const rect = kitty.getBoundingClientRect();
+            dragOffsetX = e.clientX - rect.left;
+            dragOffsetY = e.clientY - rect.top;
+            kitty.classList.add('active');
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (isDragging) {
+                const newX = e.clientX - dragOffsetX;
+                const newY = e.clientY - dragOffsetY;
+                catVx = newX - catX;
+                catVy = newY - catY;
+                catX = newX;
+                catY = newY;
+                return; 
+            }
+
+            const cx = window.innerWidth / 2; const cy = window.innerHeight / 2;
+            rotX = (cx - e.pageX) / 25; rotY = (cy - e.pageY) / 25;
+            updateTransform();
+            
+            const dist = Math.sqrt(Math.pow(e.pageX - cx, 2) + Math.pow(e.pageY - cy, 2));
+            const prox = Math.max(0, 1 - (dist / (Math.min(cx, cy) * 0.8))); 
+            if(!isOverloaded && !isCooling) {
+                root.style.setProperty('--expansion', `${prox * 80}px`);
+                root.style.setProperty('--glow-intensity', `${1 + prox}`);
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (isDragging) {
+                isDragging = false;
+                kitty.classList.remove('active');
+            }
+            
+            isOverloaded = false;
+            gravityBoundary.classList.remove('expanded'); 
+            
+            if(isCooling) return;
+            // Only reset status if we aren't recharging
+            if (Date.now() - lastExplosionTime > EXPLOSION_COOLDOWN_MS) {
+                if(!isGlitch && !isOrbiting) { statusText.innerText = "NORMAL"; statusText.style.color = "white"; }
+            }
+            
+            ringAnimations.forEach(a => a.playbackRate = 1);
+            root.style.setProperty('--core-scale', '1');
+            root.style.setProperty('--expansion', '0px'); 
+            root.style.setProperty('--glow-intensity', '1');
+        });
+
+        // --- STANDARD REACTOR ANIMATIONS ---
+        const wrap1 = document.getElementById('wrap-1');
+        const wrap2 = document.getElementById('wrap-2');
+        const wrap3 = document.getElementById('wrap-3');
+        const anim1 = wrap1.animate([{ transform: 'rotateX(70deg) rotateZ(0deg)' }, { transform: 'rotateX(70deg) rotateZ(360deg)' }], { duration: 4000, iterations: Infinity, easing: 'linear' });
+        const anim2 = wrap2.animate([{ transform: 'rotateY(60deg) rotateZ(0deg)' }, { transform: 'rotateY(60deg) rotateZ(360deg)' }], { duration: 5000, iterations: Infinity, direction: 'reverse', easing: 'linear' });
+        const anim3 = wrap3.animate([{ transform: 'rotateX(-45deg) rotateY(20deg) rotateZ(0deg)' }, { transform: 'rotateX(-45deg) rotateY(20deg) rotateZ(360deg)' }], { duration: 7000, iterations: Infinity, easing: 'linear' });
+        const ringAnimations = [anim1, anim2, anim3];
+
+        function updateTransform() {
+            if(!isGlitch) reactor.style.transform = `rotateX(${rotY}deg) rotateY(${-rotX}deg) translateZ(${zoomZ}px)`;
+        }
+
+        document.addEventListener('mousedown', (e) => {
+            if(e.target.closest('#kitty')) return; 
+            isOverloaded = true;
+            if(isCooling) return;
+            
+            gravityBoundary.classList.add('expanded'); 
+            
+            // Don't override status if charging
+            if (Date.now() - lastExplosionTime > EXPLOSION_COOLDOWN_MS) {
+                statusText.innerText = "CRITICAL"; statusText.style.color = "#ff0000";
+            }
+            
+            ringAnimations.forEach(a => a.playbackRate = 8);
+            root.style.setProperty('--core-scale', '1.3');
+            root.style.setProperty('--expansion', '-40px'); 
+            root.style.setProperty('--glow-intensity', '3');
+        });
+
+        document.addEventListener('keydown', (e) => {
+            const key = e.key.toLowerCase();
+            if (e.code === 'Space') {
+                isGlitch = !isGlitch;
+                if(isGlitch) { body.classList.add('glitch'); statusText.innerText = "ERROR"; }
+                else { body.classList.remove('glitch'); statusText.innerText = "NORMAL"; updateTransform(); }
+            }
+            if (key === 'w') { zoomZ = Math.min(zoomZ + 40, 600); updateTransform(); }
+            if (key === 's') { zoomZ = Math.max(zoomZ - 40, -500); updateTransform(); }
+            
+            if (key === 'o') { triggerExplosion(); }
+
+            if (key === 'c') {
+                isCooling = !isCooling;
+                if (isCooling) { 
+                    body.classList.add('cooling'); 
+                    statusText.innerText = "FROZEN"; 
+                    statusText.style.color = "#00ffff"; 
+                    ringAnimations.forEach(a => a.playbackRate = 0.05); 
+                }
+                else { 
+                    body.classList.remove('cooling'); 
+                    statusText.innerText = "NORMAL"; 
+                    statusText.style.color = "white"; 
+                    ringAnimations.forEach(a => a.playbackRate = 1); 
+                }
+            }
+        });
+
+        for(let i=0; i<40; i++) {
+            const p = document.createElement('div'); p.classList.add('particle');
+            p.style.left = `calc(50% + ${(Math.random() - 0.5) * 120}px)`;
+            p.style.top = `calc(50% + ${(Math.random() - 0.5) * 120}px)`;
+            p.style.animation = `floatParticle ${1 + Math.random() * 2}s linear infinite ${Math.random() * 2}s`;
+            particleContainer.appendChild(p);
+        }
+        
+        setInterval(() => {
+            if(!isOrbiting && !isDragging) {
+                const rpm = isCooling ? 0 : (3000 + Math.random() * 100);
+                rpmDisplay.innerText = Math.floor(rpm);
+                document.getElementById('temp').innerText = isCooling ? "0" : "320";
+            }
+        }, 100);
+
+    </script>
+</body>
+</html>
